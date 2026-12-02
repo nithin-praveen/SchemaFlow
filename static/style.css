@@ -1,41 +1,45 @@
 /* ==========================================================================
-   SCHEMAFLOW: METROPOLIS RETRO MONOCHROME TERMINAL THEME
-   Inspired by Fritz Lang's Metropolis (1927): Industrial geometry, near-black
-   monochrome, phosphor glow, scanline overlays, high contrast & accessibility.
+   SCHEMAFLOW: MATTE CHARCOAL & BUTTERPAPER TERMINAL THEME
+   Inspired by minimalist matte TUI aesthetics: deep matte charcoal,
+   warm butterpaper cream typography, hairline grid borders, zero gloss.
    ========================================================================== */
 
 :root {
-  --bg-primary: #0a0c10;
-  --bg-secondary: #12151e;
-  --bg-panel: #161a26;
-  --border-color: #2b3347;
-  --border-focus: #58a6ff;
-  --text-main: #e6edf3;
-  --text-muted: #8b949e;
-  --accent-cyan: #79c0ff;
-  --accent-green: #56d364;
-  --accent-amber: #e3b341;
-  --accent-red: #f85149;
+  --bg-primary: #0f0f0e;
+  --bg-secondary: #161513;
+  --bg-panel: #1b1a17;
+  --bg-tertiary: #23221e;
+  --border-color: #2d2b26;
+  --border-focus: #e6dcc8;
+  --text-main: #e6dcc8;
+  --text-muted: #8e897e;
+  --accent-cyan: #e6dcc8;
+  --accent-green: #e6dcc8;
+  --accent-amber: #c9bfab;
+  --accent-red: #8e897e;
   --font-mono: ui-monospace, "Cascadia Code", "Source Code Pro", Menlo, Monaco, Consolas, "Courier New", monospace;
-  --glow-subtle: 0 0 6px rgba(121, 192, 255, 0.25);
-  --scanline-opacity: 0.15;
+  --glow-subtle: none;
+  --glow-cyan: none;
+  --scanline-opacity: 0;
 }
 
-/* Light Theme support under prefers-color-scheme */
+/* Light Theme support under prefers-color-scheme (Warm Butterpaper & Charcoal) */
 @media (prefers-color-scheme: light) {
   :root {
-    --bg-primary: #f6f8fa;
-    --bg-secondary: #eaeef2;
-    --bg-panel: #ffffff;
-    --border-color: #d0d7de;
-    --border-focus: #0969da;
-    --text-main: #1f2328;
-    --text-muted: #656d76;
-    --accent-cyan: #0969da;
-    --accent-green: #1a7f37;
-    --accent-amber: #9a6700;
-    --accent-red: #cf222e;
+    --bg-primary: #f3ede0;
+    --bg-secondary: #eae2d2;
+    --bg-panel: #f7f2e7;
+    --bg-tertiary: #e0d7c5;
+    --border-color: #cfc6b4;
+    --border-focus: #1c1b18;
+    --text-main: #1c1b18;
+    --text-muted: #6b665c;
+    --accent-cyan: #1c1b18;
+    --accent-green: #1c1b18;
+    --accent-amber: #4a463f;
+    --accent-red: #6b665c;
     --glow-subtle: none;
+    --glow-cyan: none;
     --scanline-opacity: 0;
   }
 }
@@ -53,6 +57,30 @@ html, body {
   color: var(--text-main);
   line-height: 1.5;
   font-size: 14px;
+}
+
+/* Matte Monochrome Scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-color) var(--bg-primary);
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--bg-primary);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-color);
+  border-radius: 0;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
 }
 
 /* CRT Scanline Overlay */
@@ -296,55 +324,43 @@ html, body {
   font-size: 0.76rem;
   letter-spacing: 0.5px;
   background-color: var(--bg-tertiary);
-  border-color: #3b5a7a;
-  color: var(--accent-cyan);
+  border-color: var(--border-color);
+  color: var(--text-main);
 }
 
 .btn-sm:hover {
-  background-color: #1e3954;
-  border-color: var(--accent-cyan);
-  box-shadow: 0 0 8px rgba(0, 240, 255, 0.25);
+  background-color: var(--bg-panel);
+  border-color: var(--border-focus);
+  box-shadow: none;
 }
 
 /* Voice & Audio Accessibility Controls */
 .btn-recording-pulse {
-  background-color: #4a1515 !important;
-  color: #ff5555 !important;
-  border-color: #ff5555 !important;
-  box-shadow: 0 0 10px rgba(255, 85, 85, 0.6) !important;
-  animation: pulse-red 1.2s infinite ease-in-out;
+  background-color: var(--text-main) !important;
+  color: var(--bg-primary) !important;
+  border-color: var(--text-main) !important;
+  box-shadow: none !important;
+  animation: pulse-matte 1.2s infinite ease-in-out;
 }
 
-@keyframes pulse-red {
+@keyframes pulse-matte {
   0% {
-    box-shadow: 0 0 4px rgba(255, 85, 85, 0.4);
+    opacity: 1;
   }
   50% {
-    box-shadow: 0 0 14px rgba(255, 85, 85, 0.9);
+    opacity: 0.6;
   }
   100% {
-    box-shadow: 0 0 4px rgba(255, 85, 85, 0.4);
+    opacity: 1;
   }
 }
 
 .btn-speaking {
-  background-color: #16382b !important;
-  color: var(--accent-green) !important;
-  border-color: var(--accent-green) !important;
-  box-shadow: 0 0 10px rgba(0, 255, 159, 0.5) !important;
-  animation: pulse-green 1.4s infinite ease-in-out;
-}
-
-@keyframes pulse-green {
-  0% {
-    box-shadow: 0 0 4px rgba(0, 255, 159, 0.3);
-  }
-  50% {
-    box-shadow: 0 0 12px rgba(0, 255, 159, 0.8);
-  }
-  100% {
-    box-shadow: 0 0 4px rgba(0, 255, 159, 0.3);
-  }
+  background-color: var(--text-main) !important;
+  color: var(--bg-primary) !important;
+  border-color: var(--text-main) !important;
+  box-shadow: none !important;
+  animation: pulse-matte 1.4s infinite ease-in-out;
 }
 
 /* Drag-and-Drop Overlay */
@@ -354,15 +370,14 @@ html, body {
   left: 0;
   right: 0;
   bottom: 0;
-  background: rgba(10, 16, 26, 0.94);
-  border: 2px dashed var(--accent-cyan);
+  background: rgba(15, 15, 14, 0.94);
+  border: 2px dashed var(--border-focus);
   display: flex;
   align-items: center;
   justify-content: center;
   z-index: 50;
   pointer-events: none;
-  backdrop-filter: blur(2px);
-  box-shadow: inset 0 0 25px rgba(0, 240, 255, 0.2);
+  box-shadow: none;
   transition: opacity 0.15s ease-in-out;
 }
 
@@ -375,7 +390,7 @@ html, body {
   flex-direction: column;
   align-items: center;
   gap: 10px;
-  color: var(--accent-cyan);
+  color: var(--text-main);
   font-family: var(--font-mono);
   font-weight: 700;
   letter-spacing: 1px;
@@ -383,12 +398,10 @@ html, body {
 
 .dropzone-icon {
   font-size: 2.4rem;
-  filter: drop-shadow(0 0 10px var(--accent-cyan));
 }
 
 .dropzone-text {
   font-size: 0.9rem;
-  text-shadow: var(--glow-cyan);
 }
 
 .terminal-textarea {
@@ -433,13 +446,14 @@ html, body {
 }
 
 .btn-primary {
-  background-color: #1f3347;
-  color: var(--accent-cyan);
-  border-color: #3b5a7a;
+  background-color: var(--text-main);
+  color: var(--bg-primary);
+  border-color: var(--text-main);
 }
 
 .btn-primary:hover {
-  background-color: #2b4763;
+  background-color: #d4cab4;
+  border-color: #d4cab4;
 }
 
 /* Viewer */
@@ -575,9 +589,9 @@ html, body {
 .clause-pill {
   font-size: 0.72rem;
   padding: 2px 8px;
-  background-color: rgba(0, 240, 255, 0.1);
-  border: 1px solid var(--accent-cyan);
-  color: var(--accent-cyan);
+  background-color: var(--bg-tertiary);
+  border: 1px solid var(--border-color);
+  color: var(--text-main);
   font-weight: bold;
   letter-spacing: 0.5px;
 }
@@ -654,10 +668,10 @@ html, body {
 }
 
 .sql-clause-chip.active-clause {
-  color: #fff;
-  background-color: rgba(0, 240, 255, 0.2);
-  border-color: var(--accent-cyan);
-  box-shadow: 0 0 10px rgba(0, 240, 255, 0.4);
+  color: var(--bg-primary);
+  background-color: var(--text-main);
+  border-color: var(--text-main);
+  box-shadow: none;
   font-weight: bold;
 }
 
@@ -698,10 +712,10 @@ html, body {
 }
 
 .flow-node.active {
-  background: var(--bg-panel);
-  color: var(--accent-cyan);
-  border-color: var(--accent-cyan);
-  box-shadow: 0 0 12px rgba(0, 240, 255, 0.3);
+  background: var(--bg-tertiary);
+  color: var(--text-main);
+  border-color: var(--border-focus);
+  box-shadow: none;
   font-weight: bold;
 }
 
@@ -818,9 +832,9 @@ html, body {
   align-items: center;
   gap: 8px;
   padding: 8px 16px;
-  background: rgba(255, 170, 0, 0.08);
-  border-bottom: 1px solid rgba(255, 170, 0, 0.25);
-  color: #ffaa00;
+  background: var(--bg-tertiary);
+  border-bottom: 1px solid var(--border-color);
+  color: var(--text-main);
   font-size: 0.8rem;
   font-family: var(--font-mono);
 }
@@ -860,7 +874,7 @@ html, body {
 }
 
 .insight-card.hood-card {
-  border-left: 3px solid #ffaa00;
+  border-left: 3px solid var(--accent-amber);
 }
 
 .insight-header {
@@ -886,7 +900,7 @@ html, body {
 }
 
 .hood-card .insight-label {
-  color: #ffaa00;
+  color: var(--accent-amber);
 }
 
 .insight-text {
@@ -920,13 +934,13 @@ html, body {
 }
 
 .tuple-card.passed {
-  border-color: rgba(0, 255, 102, 0.4);
+  border-color: var(--border-focus);
 }
 
 .tuple-card.dropped {
-  border-color: rgba(255, 68, 68, 0.4);
-  opacity: 0.45;
-  background-color: rgba(255, 68, 68, 0.03);
+  border-color: var(--border-color);
+  opacity: 0.4;
+  background-color: var(--bg-secondary);
 }
 
 .tuple-card.dropped .tuple-name {
@@ -991,15 +1005,15 @@ html, body {
 }
 
 .eval-badge.pass {
-  background-color: rgba(0, 255, 102, 0.15);
-  color: var(--accent-green);
-  border: 1px solid var(--accent-green);
+  background-color: var(--text-main);
+  color: var(--bg-primary);
+  border: 1px solid var(--text-main);
 }
 
 .eval-badge.fail {
-  background-color: rgba(255, 68, 68, 0.15);
-  color: var(--accent-red);
-  border: 1px solid var(--accent-red);
+  background-color: var(--bg-secondary);
+  color: var(--text-muted);
+  border: 1px solid var(--border-color);
 }
 
 /* ==========================================================================
@@ -1023,18 +1037,18 @@ html, body {
 }
 
 .visual-bucket.bucket-active {
-  border-color: var(--accent-cyan);
-  box-shadow: 0 0 10px rgba(0, 240, 255, 0.2);
+  border-color: var(--border-focus);
+  box-shadow: none;
 }
 
 .visual-bucket.bucket-passed {
-  border-color: var(--accent-green);
+  border-color: var(--border-focus);
 }
 
 .visual-bucket.bucket-dropped {
-  border-color: var(--accent-red);
-  opacity: 0.45;
-  background-color: rgba(255, 68, 68, 0.04);
+  border-color: var(--border-color);
+  opacity: 0.4;
+  background-color: var(--bg-secondary);
 }
 
 .bucket-header {
@@ -1066,9 +1080,9 @@ html, body {
 .bucket-count-badge {
   font-size: 0.72rem;
   padding: 2px 7px;
-  background: rgba(0, 240, 255, 0.12);
-  color: var(--accent-cyan);
-  border: 1px solid var(--accent-cyan);
+  background: var(--bg-tertiary);
+  color: var(--text-main);
+  border: 1px solid var(--border-color);
   font-weight: bold;
 }
 
@@ -1120,15 +1134,15 @@ html, body {
 }
 
 .bucket-stamp-badge.approved {
-  background-color: rgba(0, 255, 102, 0.2);
-  color: var(--accent-green);
-  border: 1px solid var(--accent-green);
+  background-color: var(--text-main);
+  color: var(--bg-primary);
+  border: 1px solid var(--text-main);
 }
 
 .bucket-stamp-badge.rejected {
-  background-color: rgba(255, 68, 68, 0.2);
-  color: var(--accent-red);
-  border: 1px solid var(--accent-red);
+  background-color: var(--bg-secondary);
+  color: var(--text-muted);
+  border: 1px solid var(--border-color);
 }
 
 /* Materialized Results Grid (SELECT & ORDER BY) */
