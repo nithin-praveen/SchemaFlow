@@ -938,9 +938,9 @@ html, body {
 }
 
 .tuple-card.dropped {
-  border-color: var(--border-color);
-  opacity: 0.4;
-  background-color: var(--bg-secondary);
+  border-color: rgba(168, 92, 87, 0.45);
+  opacity: 0.65;
+  background-color: rgba(168, 92, 87, 0.05);
 }
 
 .tuple-card.dropped .tuple-name {
@@ -1011,9 +1011,9 @@ html, body {
 }
 
 .eval-badge.fail {
-  background-color: var(--bg-secondary);
-  color: var(--text-muted);
-  border: 1px solid var(--border-color);
+  background-color: rgba(168, 92, 87, 0.14);
+  color: #c27873;
+  border: 1px solid rgba(168, 92, 87, 0.5);
 }
 
 /* ==========================================================================
@@ -1046,9 +1046,9 @@ html, body {
 }
 
 .visual-bucket.bucket-dropped {
-  border-color: var(--border-color);
-  opacity: 0.4;
-  background-color: var(--bg-secondary);
+  border-color: rgba(168, 92, 87, 0.45);
+  opacity: 0.65;
+  background-color: rgba(168, 92, 87, 0.05);
 }
 
 .bucket-header {
@@ -1140,9 +1140,9 @@ html, body {
 }
 
 .bucket-stamp-badge.rejected {
-  background-color: var(--bg-secondary);
-  color: var(--text-muted);
-  border: 1px solid var(--border-color);
+  background-color: rgba(168, 92, 87, 0.14);
+  color: #c27873;
+  border: 1px solid rgba(168, 92, 87, 0.5);
 }
 
 /* Materialized Results Grid (SELECT & ORDER BY) */

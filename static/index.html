@@ -1,12 +1,15 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>SchemaFlow - Visual ASCII Relational Learning Engine</title>
-  <meta name="description" content="Offline-capable, screen-reader friendly text-based visual learning platform for MySQL.">
+  <meta name="description"
+    content="Offline-capable, screen-reader friendly text-based visual learning platform for MySQL.">
   <link rel="stylesheet" href="style.css">
 </head>
+
 <body class="terminal-body">
   <div class="scanlines" aria-hidden="true"></div>
 
@@ -21,16 +24,20 @@
   </header>
 
   <nav class="tabs-nav" role="tablist" aria-label="Diagram and Query Modes">
-    <button class="tab-btn active" id="tab-er" role="tab" aria-selected="true" aria-controls="panel-diagram" data-target="er">
+    <button class="tab-btn active" id="tab-er" role="tab" aria-selected="true" aria-controls="panel-diagram"
+      data-target="er">
       [1] ER Diagram
     </button>
-    <button class="tab-btn" id="tab-uml" role="tab" aria-selected="false" aria-controls="panel-diagram" data-target="uml">
+    <button class="tab-btn" id="tab-uml" role="tab" aria-selected="false" aria-controls="panel-diagram"
+      data-target="uml">
       [2] UML Classes
     </button>
-    <button class="tab-btn" id="tab-describe" role="tab" aria-selected="false" aria-controls="panel-diagram" data-target="describe">
+    <button class="tab-btn" id="tab-describe" role="tab" aria-selected="false" aria-controls="panel-diagram"
+      data-target="describe">
       [3] Screen-Reader English
     </button>
-    <button class="tab-btn" id="tab-query" role="tab" aria-selected="false" aria-controls="panel-query" data-target="query">
+    <button class="tab-btn" id="tab-query" role="tab" aria-selected="false" aria-controls="panel-query"
+      data-target="query">
       [4] Query Visualizer
     </button>
   </nav>
@@ -46,26 +53,26 @@
           </select>
         </div>
         <div class="header-action-group">
-          <button id="btn-dictate-sql" class="action-btn btn-sm" type="button" title="Dictate SQL commands via microphone (Speech-to-Text)">
-            🎙️ DICTATE
+          <button id="btn-dictate-sql" class="action-btn btn-sm" type="button"
+            title="Dictate SQL commands via microphone (Speech-to-Text)">
+            ◎ DICTATE
           </button>
-          <button id="btn-upload-sql" class="action-btn btn-sm" type="button" title="Upload a .sql or .ddl file from your computer">
-            📁 UPLOAD .SQL
+          <button id="btn-upload-sql" class="action-btn btn-sm" type="button"
+            title="Upload a .sql or .ddl file from your computer">
+            ▤ UPLOAD .SQL
           </button>
-          <input type="file" id="sql-file-input" accept=".sql,.ddl,.txt" style="display: none;" aria-label="Upload SQL File">
+          <input type="file" id="sql-file-input" accept=".sql,.ddl,.txt" style="display: none;"
+            aria-label="Upload SQL File">
         </div>
       </div>
 
       <div class="editor-wrapper" id="editor-wrapper">
         <label for="sql-input" class="sr-only">MySQL CREATE TABLE Script</label>
-        <textarea
-          id="sql-input"
-          class="terminal-textarea"
-          spellcheck="false"
+        <textarea id="sql-input" class="terminal-textarea" spellcheck="false"
           placeholder="-- Paste MySQL CREATE TABLE / ALTER statements here, or drop a .sql file...&#10;&#10;CREATE TABLE users (&#10;    id INT PRIMARY KEY,&#10;    email VARCHAR(100) UNIQUE&#10;);"></textarea>
         <div id="editor-dropzone" class="editor-dropzone hidden" aria-hidden="true">
           <div class="dropzone-content">
-            <span class="dropzone-icon">📥</span>
+            <span class="dropzone-icon">[↓]</span>
             <span class="dropzone-text">DROP .SQL FILE TO LOAD &amp; VISUALIZE</span>
           </div>
         </div>
@@ -76,10 +83,10 @@
           ▶ GENERATE
         </button>
         <button id="btn-copy" class="action-btn" type="button">
-          📋 COPY
+          ❏ COPY
         </button>
         <button id="btn-download" class="action-btn" type="button">
-          💾 DOWNLOAD .TXT
+          ↓ DOWNLOAD .TXT
         </button>
       </div>
     </section>
@@ -90,40 +97,47 @@
         <div class="header-mode-group">
           <span class="panel-label" id="output-mode-title">OUTPUT // ER DIAGRAM</span>
           <div class="er-style-toggle" id="er-style-toggle" role="group" aria-label="ER Diagram Style">
-            <button type="button" class="style-toggle-btn active" id="btn-style-chen" data-style="chen" title="Textbook Peter Chen ER: Rectangles for Entities & Diamonds for Relationships">
+            <button type="button" class="style-toggle-btn active" id="btn-style-chen" data-style="chen"
+              title="Textbook Peter Chen ER: Rectangles for Entities & Diamonds for Relationships">
               ◆ Chen ER (Diamonds)
             </button>
-            <button type="button" class="style-toggle-btn" id="btn-style-relational" data-style="relational" title="Physical Relational Schema: Double-line Table Boxes with Columns">
+            <button type="button" class="style-toggle-btn" id="btn-style-relational" data-style="relational"
+              title="Physical Relational Schema: Double-line Table Boxes with Columns">
               ▦ Relational Tables
             </button>
           </div>
-          <button id="btn-speak-narrative" class="action-btn btn-sm" type="button" style="display: none;" title="Listen to plain-English description read aloud (Text-to-Speech)">
-            🔊 READ ALOUD
+          <button id="btn-speak-narrative" class="action-btn btn-sm" type="button" style="display: none;"
+            title="Listen to plain-English description read aloud (Text-to-Speech)">
+            ▸ READ ALOUD
           </button>
         </div>
         <span class="char-count" id="char-count">0 lines</span>
       </div>
 
       <div class="viewer-wrapper" id="panel-diagram" role="tabpanel" tabindex="0">
-        <pre id="output-pre" class="terminal-canvas" aria-live="polite" aria-label="ASCII Diagram and Analysis Output">Loading SchemaFlow engine...</pre>
+        <pre id="output-pre" class="terminal-canvas" aria-live="polite"
+          aria-label="ASCII Diagram and Analysis Output">Loading SchemaFlow engine...</pre>
       </div>
 
       <!-- Dedicated container for Tab 4 Query Visualizer -->
-      <div class="query-wrapper hidden" id="panel-query" role="tabpanel" tabindex="0" aria-label="Interactive Query Execution Simulator">
+      <div class="query-wrapper hidden" id="panel-query" role="tabpanel" tabindex="0"
+        aria-label="Interactive Query Execution Simulator">
         <div id="query-visualiser-root" class="query-layout-split">
-          
+
           <!-- LEFT COLUMN: Sticky Query & Control Deck (~380px) -->
           <aside class="query-sidebar-deck" aria-label="Query and Execution Controls">
-            
+
             <!-- Presets & View Dataset -->
             <div class="deck-section">
               <div class="deck-header">
                 <label for="query-preset-select" class="panel-label">CANONICAL PRESETS:</label>
-                <button id="btn-toggle-dataset" class="action-btn btn-xs" type="button" title="Inspect the 8-row benchmark dataset">
-                  📋 VIEW 'EMP'
+                <button id="btn-toggle-dataset" class="action-btn btn-xs" type="button"
+                  title="Inspect the 8-row benchmark dataset">
+                  ▤ VIEW 'EMP'
                 </button>
               </div>
-              <select id="query-preset-select" class="terminal-select query-select" aria-label="Select benchmark SELECT query">
+              <select id="query-preset-select" class="terminal-select query-select"
+                aria-label="Select benchmark SELECT query">
                 <option value="">-- Choose SQL Query Preset --</option>
               </select>
             </div>
@@ -134,11 +148,7 @@
                 <label for="query-sql-input" class="panel-label">SQL QUERY (EDITABLE):</label>
                 <span id="query-status-badge" class="query-badge" role="status">READY</span>
               </div>
-              <textarea
-                id="query-sql-input"
-                class="terminal-textarea query-sql-textarea"
-                spellcheck="false"
-                rows="3"
+              <textarea id="query-sql-input" class="terminal-textarea query-sql-textarea" spellcheck="false" rows="3"
                 placeholder="-- Enter MySQL SELECT query on 'emp' table...&#10;SELECT dept, COUNT(*) FROM emp WHERE salary >= 45000 GROUP BY dept;"></textarea>
               <div class="deck-action-row">
                 <button id="btn-run-query" class="action-btn btn-primary btn-sm" type="button">
@@ -163,10 +173,12 @@
                 <span id="query-step-number-badge" class="stage-pill">STEP 1 OF 6</span>
               </div>
               <div class="playback-controls-row">
-                <button id="btn-step-prev" class="action-btn btn-sm" type="button" title="Previous physical execution step">
+                <button id="btn-step-prev" class="action-btn btn-sm" type="button"
+                  title="Previous physical execution step">
                   ◀ PREV
                 </button>
-                <button id="btn-step-play" class="action-btn btn-sm" type="button" title="Auto-advance through execution steps">
+                <button id="btn-step-play" class="action-btn btn-sm" type="button"
+                  title="Auto-advance through execution steps">
                   ▶ AUTO-PLAY
                 </button>
                 <button id="btn-step-next" class="action-btn btn-sm" type="button" title="Next physical execution step">
@@ -177,26 +189,29 @@
 
             <!-- Reality Check: Written Order vs Physical Order -->
             <div class="order-contrast-banner" id="order-contrast-banner">
-              <span class="contrast-icon">⚡</span>
-              <span id="query-written-vs-phys" class="contrast-text">Written in SQL at position #2 ──► Executes FIRST</span>
+              <span class="contrast-icon">[!]</span>
+              <span id="query-written-vs-phys" class="contrast-text">Written in SQL at position #2 ──► Executes
+                FIRST</span>
             </div>
 
             <!-- Dual Simple Insights (What is happening & Under the hood secret) -->
             <div class="deck-insights">
               <div class="insight-card what-card">
                 <div class="insight-header">
-                  <span class="insight-icon">🎯</span>
+                  <span class="insight-icon">◈</span>
                   <span class="insight-label">WHAT IS HAPPENING:</span>
                 </div>
-                <p id="query-step-what-text" class="insight-text">The database locates the table on disk and pulls all rows into memory.</p>
+                <p id="query-step-what-text" class="insight-text">The database locates the table on disk and pulls all
+                  rows into memory.</p>
               </div>
 
               <div class="insight-card hood-card">
                 <div class="insight-header">
-                  <span class="insight-icon">🔍</span>
+                  <span class="insight-icon">◇</span>
                   <span class="insight-label">UNDER THE HOOD SECRET:</span>
                 </div>
-                <p id="query-step-hood-text" class="insight-text">Even though SELECT is written first, SQL engines always start with FROM.</p>
+                <p id="query-step-hood-text" class="insight-text">Even though SELECT is written first, SQL engines
+                  always start with FROM.</p>
               </div>
             </div>
 
@@ -204,7 +219,7 @@
 
           <!-- RIGHT COLUMN: The Visual Stage (Takes remaining width, scrollable) -->
           <main class="query-main-stage" id="query-stage-card" aria-label="Visual Execution Canvas">
-            
+
             <!-- Sticky Top Bar inside stage: Title, Metrics, View Toggle & Flow Roadmap -->
             <div class="stage-sticky-nav">
               <div class="stage-nav-top">
@@ -213,8 +228,9 @@
                   <span id="query-step-metrics" class="metrics-pill">8 tuples in pipeline</span>
                 </div>
                 <div class="view-mode-toggle" role="group" aria-label="View format">
-                  <button type="button" class="view-toggle-btn active" id="btn-view-graphic" title="Visual Cards & Buckets View">
-                    🎨 Visual Flow
+                  <button type="button" class="view-toggle-btn active" id="btn-view-graphic"
+                    title="Visual Cards & Buckets View">
+                    ◈ Visual Flow
                   </button>
                   <button type="button" class="view-toggle-btn" id="btn-view-ascii" title="Raw Monospace Table View">
                     ▦ ASCII Table
@@ -224,7 +240,8 @@
 
               <!-- Roadmap Flow Track -->
               <div class="flow-track-wrapper">
-                <div id="query-flow-track" class="query-flow-track" role="tablist" aria-label="Physical Pipeline Flow"></div>
+                <div id="query-flow-track" class="query-flow-track" role="tablist" aria-label="Physical Pipeline Flow">
+                </div>
               </div>
             </div>
 
@@ -239,11 +256,13 @@
 
             <!-- Scrollable Body with Visual Buckets and Cards -->
             <div class="stage-body-scroll">
-              <div id="query-visual-canvas" class="query-visual-canvas" aria-label="Visual Interactive Pipeline Stage"></div>
-              
+              <div id="query-visual-canvas" class="query-visual-canvas" aria-label="Visual Interactive Pipeline Stage">
+              </div>
+
               <!-- Raw Monospace ASCII Table View -->
               <div id="query-ascii-canvas-wrapper" class="stage-canvas-wrapper hidden">
-                <pre id="query-step-table" class="terminal-canvas stage-canvas" aria-label="Monospace ASCII Table for Current Step"></pre>
+                <pre id="query-step-table" class="terminal-canvas stage-canvas"
+                  aria-label="Monospace ASCII Table for Current Step"></pre>
               </div>
             </div>
 
@@ -266,4 +285,5 @@
   <script src="js/query_visualiser.js"></script>
   <script src="js/app.js"></script>
 </body>
+
 </html>

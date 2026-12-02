@@ -320,7 +320,7 @@
     utterance.onstart = function () {
       isSpeaking = true;
       updateSpeakButton(true);
-      setStatus("🔊 READING SCHEMA ALOUD...");
+      setStatus("READING SCHEMA ALOUD...");
     };
 
     utterance.onend = function () {
@@ -345,7 +345,7 @@
       speakBtnEl.textContent = "⏹ STOP AUDIO";
       speakBtnEl.classList.add("btn-speaking");
     } else {
-      speakBtnEl.textContent = "🔊 READ ALOUD";
+      speakBtnEl.textContent = "▸ READ ALOUD";
       speakBtnEl.classList.remove("btn-speaking");
     }
   }
@@ -376,7 +376,7 @@
     rec.onstart = function () {
       isListening = true;
       updateDictateButton(true);
-      setStatus("🎙️ LISTENING... SPEAK SQL COMMANDS");
+      setStatus("LISTENING... SPEAK SQL COMMANDS");
       preDictationSql = sqlInputEl.value;
       if (preDictationSql && !preDictationSql.endsWith("\n")) {
         preDictationSql += "\n";
@@ -455,10 +455,10 @@
   function updateDictateButton(listening) {
     if (!dictateBtnEl) return;
     if (listening) {
-      dictateBtnEl.textContent = "🔴 LISTENING...";
+      dictateBtnEl.textContent = "● LISTENING...";
       dictateBtnEl.classList.add("btn-recording-pulse");
     } else {
-      dictateBtnEl.textContent = "🎙️ DICTATE";
+      dictateBtnEl.textContent = "◎ DICTATE";
       dictateBtnEl.classList.remove("btn-recording-pulse");
     }
   }

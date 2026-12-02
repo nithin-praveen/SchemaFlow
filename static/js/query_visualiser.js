@@ -219,14 +219,14 @@
       node.setAttribute("aria-selected", idx === 0 ? "true" : "false");
       node.setAttribute("data-step-index", String(idx));
 
-      let icon = "⚙️";
-      if (step.clause === "FROM") icon = "📂";
-      else if (step.clause === "WHERE") icon = "🔍";
-      else if (step.clause === "GROUP BY") icon = "📦";
-      else if (step.clause === "HAVING") icon = "🎯";
-      else if (step.clause === "SELECT") icon = "📋";
-      else if (step.clause === "ORDER BY") icon = "🔀";
-      else if (step.clause === "LIMIT") icon = "✂️";
+      let icon = "◈";
+      if (step.clause === "FROM") icon = "▤";
+      else if (step.clause === "WHERE") icon = "◇";
+      else if (step.clause === "GROUP BY") icon = "▣";
+      else if (step.clause === "HAVING") icon = "◈";
+      else if (step.clause === "SELECT") icon = "▪";
+      else if (step.clause === "ORDER BY") icon = "⇅";
+      else if (step.clause === "LIMIT") icon = "✂";
 
       node.innerHTML = `
         <div class="flow-node-title">
@@ -282,7 +282,7 @@
 
       const statusEl = document.getElementById(`flow-status-${idx}`);
       if (statusEl) {
-        if (isActive) statusEl.textContent = "RUNNING ⚡";
+        if (isActive) statusEl.textContent = "RUNNING";
         else if (isPassed) statusEl.textContent = "DONE ✔";
         else statusEl.textContent = `Step ${idx + 1}`;
       }
@@ -364,7 +364,7 @@
           .map(
             (m) => `
           <div class="bucket-member-chip">
-            <span class="member-name">👤 ${m.emp_name} <small style="color:var(--text-muted)">(${m.job || ""})</small></span>
+            <span class="member-name">▪ ${m.emp_name} <small style="color:var(--text-muted)">(${m.job || ""})</small></span>
             <span class="member-sal">$${Number(m.salary).toLocaleString()}</span>
           </div>
         `
@@ -374,7 +374,7 @@
         bucketCard.innerHTML = `
           <div class="bucket-header">
             <div class="bucket-title-wrap">
-              <span class="bucket-icon">🏢</span>
+              <span class="bucket-icon">▣</span>
               <span class="bucket-title">${b.group_name.toUpperCase()}</span>
             </div>
             <span class="bucket-count-badge">${b.count} ${b.count === 1 ? "TUPLE" : "TUPLES"}</span>
@@ -420,13 +420,13 @@
         card.innerHTML = `
           <div class="tuple-card-header">
             <div class="tuple-name-wrap">
-              <span>👤</span>
+              <span>▪</span>
               <span class="tuple-name">${r.emp_name}</span>
             </div>
             <span class="tuple-job-badge">${r.job || "STAFF"}</span>
           </div>
           <div class="tuple-dept-sal">
-            <span>🏢 ${r.dept || "GENERAL"}</span>
+            <span>${r.dept || "GENERAL"}</span>
             <span style="font-family:var(--font-mono); color:var(--accent-cyan);">$${Number(r.salary).toLocaleString()}</span>
           </div>
           ${evalHtml}
