@@ -12,6 +12,7 @@ Simulates the physical order of execution of SQL SELECT queries:
 Operates 100% deterministically on the canonical 8-row benchmark dataset.
 """
 
+import re
 from typing import Any, Dict, List, Optional, Tuple, Union
 import sqlglot
 from sqlglot import exp
@@ -138,6 +139,13 @@ def eval_expr_on_row(node: exp.Expression, row: Dict[str, Any]) -> Any:
         return not eval_expr_on_row(node.this, row)
     elif isinstance(node, exp.Paren):
         return eval_expr_on_row(node.this, row)
+    elif isinstance(node, (exp.Like, exp.ILike)):
+        l_val = eval_expr_on_row(node.this, row)
+        r_val = eval_expr_on_row(node.expression, row)
+        if l_val is None or r_val is None:
+            return False
+        pattern = "^" + re.escape(str(r_val)).replace("%", ".*").replace("_", ".") + "$"
+        return bool(re.match(pattern, str(l_val), re.IGNORECASE))
     return True
 
 
@@ -158,6 +166,26 @@ def simulate_query_pipeline(sql_text: str) -> Dict[str, Any]:
         t_node = from_clause.find(exp.Table)
         if t_node:
             table_name = t_node.name
+
+    valid_cols = {k.lower() for k in CANONICAL_EMP_DATASET[0].keys()}
+    if table_name.lower() != "emp":
+        raise ValueError(
+            f"Unknown table '{table_name}'. The Query Simulator uses the built-in 'emp' benchmark table "
+            f"(columns: {', '.join(CANONICAL_EMP_DATASET[0].keys())})."
+        )
+
+    select_aliases = {
+        e.alias.lower()
+        for e in parsed.expressions
+        if isinstance(e, exp.Alias) and e.alias
+    }
+    for col_node in parsed.find_all(exp.Column):
+        col_name = col_node.name.lower()
+        if col_name and col_name not in valid_cols and col_name not in select_aliases:
+            raise ValueError(
+                f"Unknown column '{col_node.name}' in table 'emp'. "
+                f"Available columns: {', '.join(CANONICAL_EMP_DATASET[0].keys())}."
+            )
 
     steps: List[Dict[str, Any]] = []
 

@@ -55,3 +55,21 @@ def test_invalid_query_raises_syntax_error():
     with pytest.raises(ValueError):
         simulate_query_pipeline("SELECT FROM broken WHERE;")
 
+
+def test_unknown_table_and_column_raise_helpful_errors():
+    """Querying non-existent tables or columns should raise clear ValueErrors."""
+    with pytest.raises(ValueError) as exc_tbl:
+        simulate_query_pipeline("SELECT * FROM users;")
+    assert "Unknown table 'users'" in str(exc_tbl.value)
+
+    with pytest.raises(ValueError) as exc_col:
+        simulate_query_pipeline("SELECT id, name FROM emp;")
+    assert "Unknown column" in str(exc_col.value)
+
+
+def test_like_operator_filters_correctly():
+    """WHERE with LIKE pattern should filter matching rows accurately."""
+    res = simulate_query_pipeline("SELECT emp_name FROM emp WHERE emp_name LIKE 'A%';")
+    names = [r["emp_name"] for r in res["steps"][-1]["rows"]]
+    assert names == ["Aditi Rao", "Ananya Patel"]
+
