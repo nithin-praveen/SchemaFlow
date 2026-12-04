@@ -227,6 +227,9 @@
       else if (step.clause === "SELECT") icon = "▪";
       else if (step.clause === "ORDER BY") icon = "⇅";
       else if (step.clause === "LIMIT") icon = "✂";
+      else if (step.clause === "DELETE") icon = "✕";
+      else if (step.clause === "UPDATE") icon = "✎";
+      else if (step.clause === "INSERT" || step.clause === "VALUES") icon = "+";
 
       node.innerHTML = `
         <div class="flow-node-title">
@@ -361,14 +364,25 @@
         }
 
         const membersHtml = (b.members || [])
-          .map(
-            (m) => `
+          .map((m) => {
+            const keys = Object.keys(m).filter((k) => !k.startsWith("_"));
+            const nameKey = keys.find((k) => /name|title|user/i.test(k)) || keys[0];
+            const badgeKey = keys.find((k) => /job|role|status|type/i.test(k) && k !== nameKey);
+            const metricKey = keys.find((k) => typeof m[k] === "number" && !/id$/i.test(k)) || keys[keys.length - 1];
+            const mainLabel = m[nameKey] ?? "";
+            const subLabel = badgeKey && m[badgeKey] ? ` <small style="color:var(--text-muted)">(${m[badgeKey]})</small>` : "";
+            const rightVal = metricKey && metricKey !== nameKey
+              ? (/sal|price|amount|cost/i.test(metricKey) && typeof m[metricKey] === "number"
+                ? `$${Number(m[metricKey]).toLocaleString()}`
+                : m[metricKey])
+              : "";
+            return `
           <div class="bucket-member-chip">
-            <span class="member-name">▪ ${m.emp_name} <small style="color:var(--text-muted)">(${m.job || ""})</small></span>
-            <span class="member-sal">$${Number(m.salary).toLocaleString()}</span>
+            <span class="member-name">▪ ${mainLabel}${subLabel}</span>
+            <span class="member-sal">${rightVal}</span>
           </div>
-        `
-          )
+        `;
+          })
           .join("");
 
         bucketCard.innerHTML = `
@@ -403,32 +417,52 @@
         const card = document.createElement("div");
         card.className = "tuple-card";
 
+        const keys = Object.keys(r).filter((k) => !k.startsWith("_"));
+        const titleKey = keys.find((k) => /name|title|user/i.test(k)) || keys[0];
+        const badgeKey = keys.find((k) => /job|role|status|type|id$/i.test(k) && k !== titleKey) || keys[1];
+        const subLeftKey = keys.find((k) => /dept|cat|email|city/i.test(k) && k !== titleKey && k !== badgeKey) || keys[2];
+        const subRightKey = keys.find((k) => typeof r[k] === "number" && k !== titleKey && k !== badgeKey && k !== subLeftKey) || keys[3];
+
+        const formatVal = (k, v) => {
+          if (v === undefined || v === null) return "";
+          if (typeof v === "number" && /sal|price|amount|cost/i.test(k)) {
+            return `$${Number(v).toLocaleString()}`;
+          }
+          return String(v);
+        };
+
         let evalHtml = "";
         if (step.visual_type === "filter") {
           const passed = r._passed !== false;
           card.classList.add(passed ? "passed" : "dropped");
           const badgeText = passed ? "✔ SURVIVED" : "✖ DROPPED";
           const badgeClass = passed ? "pass" : "fail";
+          const calcText = r._calc_str || (subRightKey ? `${subRightKey} = ${formatVal(subRightKey, r[subRightKey])}` : "");
           evalHtml = `
             <div class="tuple-eval-bar">
-              <span class="eval-calc">salary = $${Number(r.salary).toLocaleString()}</span>
+              <span class="eval-calc">${calcText}</span>
               <span class="eval-badge ${badgeClass}">${badgeText}</span>
             </div>
           `;
         }
 
+        const badgeVal = badgeKey ? formatVal(badgeKey, r[badgeKey]) : "";
+        const leftVal = subLeftKey ? formatVal(subLeftKey, r[subLeftKey]) : "";
+        const rightVal = subRightKey ? formatVal(subRightKey, r[subRightKey]) : "";
+
         card.innerHTML = `
           <div class="tuple-card-header">
             <div class="tuple-name-wrap">
               <span>▪</span>
-              <span class="tuple-name">${r.emp_name}</span>
+              <span class="tuple-name">${r[titleKey] ?? ""}</span>
             </div>
-            <span class="tuple-job-badge">${r.job || "STAFF"}</span>
+            ${badgeVal ? `<span class="tuple-job-badge">${badgeVal}</span>` : ""}
           </div>
+          ${(leftVal || rightVal) ? `
           <div class="tuple-dept-sal">
-            <span>${r.dept || "GENERAL"}</span>
-            <span style="font-family:var(--font-mono); color:var(--accent-cyan);">$${Number(r.salary).toLocaleString()}</span>
-          </div>
+            <span>${leftVal}</span>
+            <span style="font-family:var(--font-mono); color:var(--accent-cyan);">${rightVal}</span>
+          </div>` : ""}
           ${evalHtml}
         `;
 

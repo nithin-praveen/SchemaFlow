@@ -149,56 +149,438 @@ def eval_expr_on_row(node: exp.Expression, row: Dict[str, Any]) -> Any:
     return True
 
 
+def _group_agg_values(g_members: List[Dict[str, Any]], agg_node: exp.Expression) -> List[float]:
+    """Extracts numeric values for an aggregate expression (AVG/SUM/MAX/MIN) from group members."""
+    col_node = agg_node.find(exp.Column) if hasattr(agg_node, "find") else None
+    target_col = col_node.name.lower() if col_node else None
+    vals: List[float] = []
+    for m in g_members:
+        v = None
+        if target_col:
+            for k, mv in m.items():
+                if k.lower() == target_col:
+                    v = mv
+                    break
+        if isinstance(v, (int, float)):
+            vals.append(v)
+    return vals
+
+
+def synthesize_ephemeral_dataset(parsed: exp.Expression) -> List[Dict[str, Any]]:
+    """Deterministically synthesizes a temporary 8-row dataset for any custom SQL query.
+
+    100% ephemeral per-request (never persisted to disk or global state) and 100% offline/zero-AI.
+    """
+    select_aliases: set = set()
+    if isinstance(parsed, exp.Select):
+        select_aliases = {
+            e.alias.lower()
+            for e in parsed.expressions
+            if isinstance(e, exp.Alias) and e.alias
+        }
+
+    cols: List[str] = []
+    seen: set = set()
+    for col_node in parsed.find_all(exp.Column):
+        name = col_node.name
+        low = name.lower()
+        if low and low not in seen and low not in select_aliases:
+            seen.add(low)
+            cols.append(name)
+
+    if not cols:
+        cols = ["id", "name", "category", "amount", "created_at"]
+    elif len(cols) == 1 and cols[0].lower() in ("id", "emp_id", "user_id"):
+        cols.extend(["name", "status"])
+
+    # Collect deterministic hints from WHERE / GROUP BY
+    group_cols: set = set()
+    group_node = parsed.find(exp.Group)
+    if group_node:
+        for gc in group_node.find_all(exp.Column):
+            group_cols.add(gc.name.lower())
+
+    like_hints: Dict[str, str] = {}
+    num_hints: Dict[str, float] = {}
+    eq_str_hints: Dict[str, str] = {}
+
+    for node in parsed.find_all((exp.Like, exp.ILike)):
+        if isinstance(node.this, exp.Column) and isinstance(node.expression, exp.Literal):
+            like_hints[node.this.name.lower()] = str(node.expression.this)
+
+    for node in parsed.find_all((exp.GTE, exp.LTE, exp.GT, exp.LT, exp.EQ, exp.NEQ)):
+        if isinstance(node.left, exp.Column) and isinstance(node.right, exp.Literal):
+            c_low = node.left.name.lower()
+            if node.right.is_number:
+                num_hints[c_low] = float(node.right.this)
+            elif isinstance(node, exp.EQ):
+                eq_str_hints[c_low] = str(node.right.this)
+
+    sample_names = [
+        "Aditi Rao", "Rohan Sharma", "Ananya Patel", "Vikram Das",
+        "Arjun Mehta", "Priya Nair", "Karan Verma", "Sneha Roy",
+    ]
+    sample_categories = ["ALPHA", "BETA", "ALPHA", "GAMMA", "ALPHA", "BETA", "GAMMA", "BETA"]
+    sample_dates = [
+        "2024-01-15", "2024-02-20", "2024-03-10", "2024-04-05",
+        "2024-05-18", "2024-06-22", "2024-07-11", "2024-08-30",
+    ]
+    sample_nums = [120, 45, 250, 80, 310, 60, 190, 30]
+
+    rows: List[Dict[str, Any]] = []
+    for i in range(8):
+        row: Dict[str, Any] = {}
+        for col in cols:
+            low = col.lower()
+            if low == "id" or low.endswith("_id"):
+                start_id = 1 if low in num_hints and num_hints[low] <= 20 else 101
+                row[col] = start_id + i
+            elif low in like_hints:
+                pat = like_hints[low].replace("%", "").replace("_", "")
+                prefix = pat if pat else "A"
+                if i % 2 == 0:
+                    row[col] = sample_names[i] if sample_names[i].lower().startswith(prefix.lower()) else f"{prefix}{sample_names[i]}"
+                else:
+                    row[col] = f"Z_{sample_names[i]}" if sample_names[i].lower().startswith(prefix.lower()) else sample_names[i]
+            elif low in eq_str_hints:
+                row[col] = eq_str_hints[low] if i % 2 == 0 else f"OTHER_{i + 1}"
+            elif low in num_hints:
+                thresh = num_hints[low]
+                step = max(abs(thresh) * 0.25, 10)
+                val = thresh + ((i - 3) * step)
+                row[col] = int(val) if thresh == int(thresh) else round(val, 2)
+            elif "email" in low:
+                slug = sample_names[i].split()[0].lower()
+                row[col] = f"{slug}{i + 1}@example.com"
+            elif "name" in low or "title" in low or "user" in low:
+                row[col] = sample_names[i]
+            elif "date" in low or low.endswith("_at") or "time" in low:
+                row[col] = sample_dates[i]
+            elif low in group_cols or any(k in low for k in ("dept", "cat", "type", "status", "role", "city", "grade")):
+                row[col] = sample_categories[i]
+            elif any(k in low for k in ("sal", "price", "amount", "cost", "total", "age", "score", "qty", "count", "num")):
+                row[col] = sample_nums[i] * (100 if "sal" in low else 1)
+            else:
+                row[col] = f"{col}_{i + 1}"
+        rows.append(row)
+    return rows
+
+
+def _resolve_table_and_rows(parsed: exp.Expression) -> Tuple[str, List[Dict[str, Any]]]:
+    """Resolves target table name and returns canonical 'emp' rows or ephemeral rows."""
+    t_node = parsed.find(exp.Table)
+    table_name = t_node.name if t_node and t_node.name else "emp"
+
+    if table_name.lower() == "emp":
+        valid_cols = {k.lower() for k in CANONICAL_EMP_DATASET[0].keys()}
+        select_aliases: set = set()
+        if isinstance(parsed, exp.Select):
+            select_aliases = {
+                e.alias.lower()
+                for e in parsed.expressions
+                if isinstance(e, exp.Alias) and e.alias
+            }
+        for col_node in parsed.find_all(exp.Column):
+            col_name = col_node.name.lower()
+            if col_name and col_name not in valid_cols and col_name not in select_aliases:
+                raise ValueError(
+                    f"Unknown column '{col_node.name}' in table 'emp'. "
+                    f"Available columns: {', '.join(CANONICAL_EMP_DATASET[0].keys())}."
+                )
+        return table_name, [dict(r) for r in CANONICAL_EMP_DATASET]
+
+    return table_name, synthesize_ephemeral_dataset(parsed)
+
+
+def _simulate_delete(parsed: exp.Delete, sql_text: str, table_name: str, base_rows: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Simulates DELETE FROM table [WHERE ...] step-by-step."""
+    cols = list(base_rows[0].keys()) if base_rows else []
+    steps: List[Dict[str, Any]] = [{
+        "step_number": 1,
+        "clause": "FROM",
+        "title": f"FROM {table_name.upper()}",
+        "visual_type": "stream",
+        "what_is_happening": f"Loads all {len(base_rows)} rows from '{table_name}' into working memory.",
+        "under_the_hood": "DELETE must scan the target table first to locate candidate rows.",
+        "written_vs_physical": "Step 1 ──► Scan target table",
+        "explanation": f"Scanned {len(base_rows)} rows from '{table_name}'.",
+        "rule": "DML Execution Rule: Target relation is scanned before evaluating deletion predicates.",
+        "input_count": len(base_rows),
+        "output_count": len(base_rows),
+        "columns": cols,
+        "rows": [dict(r) for r in base_rows],
+        "ascii_table": render_ascii_table(base_rows, cols),
+    }]
+
+    where_node = parsed.find(exp.Where)
+    cond_sql = where_node.this.sql() if where_node else "ALL ROWS (no WHERE)"
+    evaluated_rows: List[Dict[str, Any]] = []
+    surviving_rows: List[Dict[str, Any]] = []
+
+    for r in base_rows:
+        should_delete = bool(eval_expr_on_row(where_node.this, r)) if where_node else True
+        rec = dict(r)
+        rec["_passed"] = not should_delete
+        rec["_eval_status"] = "DELETE [✖]" if should_delete else "KEEP [✔]"
+        rec["_calc_str"] = f"MATCH ({cond_sql})" if should_delete else f"NO MATCH ({cond_sql})"
+        evaluated_rows.append(rec)
+        if not should_delete:
+            surviving_rows.append(dict(r))
+
+    deleted_cnt = len(base_rows) - len(surviving_rows)
+    disp_cols = [c for c in cols][:5] + ["_eval_status"]
+    steps.append({
+        "step_number": 2,
+        "clause": "WHERE",
+        "title": f"WHERE ({cond_sql})",
+        "visual_type": "filter",
+        "what_is_happening": f"Marks {deleted_cnt} matching row(s) for deletion; {len(surviving_rows)} row(s) remain untouched.",
+        "under_the_hood": "Rows matching the WHERE predicate are flagged for removal.",
+        "written_vs_physical": "Step 2 ──► Identify rows to delete",
+        "explanation": f"Flagged {deleted_cnt} row(s) matching ({cond_sql}) for deletion.",
+        "rule": "DML Execution Rule: WHERE determines which tuples are removed.",
+        "input_count": len(base_rows),
+        "output_count": len(surviving_rows),
+        "columns": disp_cols,
+        "rows": evaluated_rows,
+        "ascii_table": render_ascii_table(evaluated_rows, disp_cols),
+    })
+
+    steps.append({
+        "step_number": 3,
+        "clause": "DELETE",
+        "title": f"DELETE RESULT ({deleted_cnt} removed)",
+        "visual_type": "materialized",
+        "what_is_happening": f"Removed {deleted_cnt} row(s). {len(surviving_rows)} row(s) remain in '{table_name}'.",
+        "under_the_hood": "The final table state after committing the DELETE operation.",
+        "written_vs_physical": "Step 3 ──► Commit remaining rows",
+        "explanation": f"Deleted {deleted_cnt} row(s); {len(surviving_rows)} surviving row(s).",
+        "rule": "DML Execution Rule: Surviving tuples form the post-DELETE relation.",
+        "input_count": len(base_rows),
+        "output_count": len(surviving_rows),
+        "columns": cols,
+        "rows": surviving_rows,
+        "ascii_table": render_ascii_table(surviving_rows, cols),
+    })
+
+    return {
+        "query": sql_text.strip(),
+        "total_steps": len(steps),
+        "steps": steps,
+        "final_row_count": len(surviving_rows),
+        "final_ascii_table": render_ascii_table(surviving_rows, cols) if surviving_rows else "(0 rows remaining)",
+    }
+
+
+def _simulate_update(parsed: exp.Update, sql_text: str, table_name: str, base_rows: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Simulates UPDATE table SET ... [WHERE ...] step-by-step."""
+    cols = list(base_rows[0].keys()) if base_rows else []
+    steps: List[Dict[str, Any]] = [{
+        "step_number": 1,
+        "clause": "FROM",
+        "title": f"FROM {table_name.upper()}",
+        "visual_type": "stream",
+        "what_is_happening": f"Loads all {len(base_rows)} rows from '{table_name}' into working memory.",
+        "under_the_hood": "UPDATE scans the target table before applying SET modifications.",
+        "written_vs_physical": "Step 1 ──► Scan target table",
+        "explanation": f"Scanned {len(base_rows)} rows from '{table_name}'.",
+        "rule": "DML Execution Rule: Target relation is scanned first.",
+        "input_count": len(base_rows),
+        "output_count": len(base_rows),
+        "columns": cols,
+        "rows": [dict(r) for r in base_rows],
+        "ascii_table": render_ascii_table(base_rows, cols),
+    }]
+
+    where_node = parsed.find(exp.Where)
+    cond_sql = where_node.this.sql() if where_node else "ALL ROWS (no WHERE)"
+    evaluated_rows: List[Dict[str, Any]] = []
+    matched_indices: set = set()
+
+    for idx, r in enumerate(base_rows):
+        matches = bool(eval_expr_on_row(where_node.this, r)) if where_node else True
+        rec = dict(r)
+        rec["_passed"] = matches
+        rec["_eval_status"] = "UPDATE [✔]" if matches else "SKIP [✖]"
+        rec["_calc_str"] = f"MATCH ({cond_sql})" if matches else f"SKIP ({cond_sql})"
+        evaluated_rows.append(rec)
+        if matches:
+            matched_indices.add(idx)
+
+    disp_cols = [c for c in cols][:5] + ["_eval_status"]
+    steps.append({
+        "step_number": 2,
+        "clause": "WHERE",
+        "title": f"WHERE ({cond_sql})",
+        "visual_type": "filter",
+        "what_is_happening": f"Matched {len(matched_indices)} row(s) to update; {len(base_rows) - len(matched_indices)} row(s) skipped.",
+        "under_the_hood": "Only tuples satisfying WHERE will be modified by SET.",
+        "written_vs_physical": "Step 2 ──► Filter rows to update",
+        "explanation": f"Matched {len(matched_indices)} row(s) for update.",
+        "rule": "DML Execution Rule: WHERE selects target tuples for modification.",
+        "input_count": len(base_rows),
+        "output_count": len(matched_indices),
+        "columns": disp_cols,
+        "rows": evaluated_rows,
+        "ascii_table": render_ascii_table(evaluated_rows, disp_cols),
+    })
+
+    updated_rows = [dict(r) for r in base_rows]
+    set_parts: List[str] = []
+    for eq_expr in parsed.expressions:
+        if isinstance(eq_expr, exp.EQ) and isinstance(eq_expr.left, exp.Column):
+            target_col = eq_expr.left.name
+            set_parts.append(eq_expr.sql())
+            for idx in matched_indices:
+                new_val = eval_expr_on_row(eq_expr.right, updated_rows[idx])
+                matched_key = next((k for k in updated_rows[idx] if k.lower() == target_col.lower()), target_col)
+                updated_rows[idx][matched_key] = new_val
+                if matched_key not in cols:
+                    cols.append(matched_key)
+
+    steps.append({
+        "step_number": 3,
+        "clause": "UPDATE",
+        "title": f"SET {', '.join(set_parts) if set_parts else 'VALUES'}",
+        "visual_type": "materialized",
+        "what_is_happening": f"Applied SET ({', '.join(set_parts)}) to {len(matched_indices)} matched row(s).",
+        "under_the_hood": "Updated column values are written to the matched tuples.",
+        "written_vs_physical": "Step 3 ──► Apply SET assignments",
+        "explanation": f"Updated {len(matched_indices)} row(s) with ({', '.join(set_parts)}).",
+        "rule": "DML Execution Rule: SET mutates matched tuples.",
+        "input_count": len(base_rows),
+        "output_count": len(updated_rows),
+        "columns": cols,
+        "rows": updated_rows,
+        "ascii_table": render_ascii_table(updated_rows, cols),
+    })
+
+    return {
+        "query": sql_text.strip(),
+        "total_steps": len(steps),
+        "steps": steps,
+        "final_row_count": len(updated_rows),
+        "final_ascii_table": render_ascii_table(updated_rows, cols),
+    }
+
+
+def _simulate_insert(parsed: exp.Insert, sql_text: str, table_name: str, base_rows: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Simulates INSERT INTO table (...) VALUES (...) step-by-step."""
+    schema_node = parsed.this
+    explicit_cols: List[str] = []
+    if isinstance(schema_node, exp.Schema):
+        explicit_cols = [c.name for c in schema_node.expressions if isinstance(c, exp.Column)]
+
+    cols = list(base_rows[0].keys()) if base_rows else list(explicit_cols)
+    for c in explicit_cols:
+        if c not in cols:
+            cols.append(c)
+
+    steps: List[Dict[str, Any]] = [{
+        "step_number": 1,
+        "clause": "FROM",
+        "title": f"TARGET {table_name.upper()}",
+        "visual_type": "stream",
+        "what_is_happening": f"Loads {len(base_rows)} existing row(s) in '{table_name}' before insertion.",
+        "under_the_hood": "Target table schema is validated before appending new tuples.",
+        "written_vs_physical": "Step 1 ──► Inspect target table",
+        "explanation": f"Loaded {len(base_rows)} existing row(s) from '{table_name}'.",
+        "rule": "DML Execution Rule: Target columns are aligned before inserting VALUES.",
+        "input_count": len(base_rows),
+        "output_count": len(base_rows),
+        "columns": cols,
+        "rows": [dict(r) for r in base_rows],
+        "ascii_table": render_ascii_table(base_rows, cols),
+    }]
+
+    new_rows: List[Dict[str, Any]] = []
+    values_node = parsed.expression
+    target_col_order = explicit_cols if explicit_cols else cols
+    if isinstance(values_node, exp.Values):
+        for tup in values_node.expressions:
+            if isinstance(tup, exp.Tuple):
+                new_row = {c: "" for c in cols}
+                for col_name, val_expr in zip(target_col_order, tup.expressions):
+                    val = eval_expr_on_row(val_expr, {})
+                    matched_key = next((k for k in cols if k.lower() == col_name.lower()), col_name)
+                    new_row[matched_key] = val if val is not None else val_expr.sql()
+                new_rows.append(new_row)
+
+    steps.append({
+        "step_number": 2,
+        "clause": "VALUES",
+        "title": f"VALUES ({len(new_rows)} new row)",
+        "visual_type": "stream",
+        "what_is_happening": f"Constructed {len(new_rows)} new tuple(s) from the VALUES list.",
+        "under_the_hood": "Each VALUES tuple is mapped positionally to the target columns.",
+        "written_vs_physical": "Step 2 ──► Build new tuple(s)",
+        "explanation": f"Built {len(new_rows)} new row(s) ready for insertion.",
+        "rule": "DML Execution Rule: Positional mapping from VALUES to table attributes.",
+        "input_count": len(new_rows),
+        "output_count": len(new_rows),
+        "columns": cols,
+        "rows": new_rows,
+        "ascii_table": render_ascii_table(new_rows, cols),
+    })
+
+    combined_rows = [dict(r) for r in base_rows] + new_rows
+    steps.append({
+        "step_number": 3,
+        "clause": "INSERT",
+        "title": f"INSERT RESULT ({len(combined_rows)} total)",
+        "visual_type": "materialized",
+        "what_is_happening": f"Appended {len(new_rows)} new row(s) into '{table_name}' (now {len(combined_rows)} rows).",
+        "under_the_hood": "Final table state after committing the INSERT operation.",
+        "written_vs_physical": "Step 3 ──► Commit new row(s)",
+        "explanation": f"Inserted {len(new_rows)} row(s); total rows now {len(combined_rows)}.",
+        "rule": "DML Execution Rule: New tuples are appended to the relation.",
+        "input_count": len(base_rows),
+        "output_count": len(combined_rows),
+        "columns": cols,
+        "rows": combined_rows,
+        "ascii_table": render_ascii_table(combined_rows, cols),
+    })
+
+    return {
+        "query": sql_text.strip(),
+        "total_steps": len(steps),
+        "steps": steps,
+        "final_row_count": len(combined_rows),
+        "final_ascii_table": render_ascii_table(combined_rows, cols),
+    }
+
+
 def simulate_query_pipeline(sql_text: str) -> Dict[str, Any]:
-    """Simulates physical SQL execution pipeline step-by-step with rich visual flow metadata."""
+    """Simulates physical SQL execution pipeline step-by-step for SELECT, INSERT, UPDATE, and DELETE."""
     try:
         parsed = sqlglot.parse_one(sql_text, read="mysql")
     except Exception as exc:
         raise ValueError(f"Query Syntax Error: {str(exc)}")
 
-    if not isinstance(parsed, exp.Select):
-        raise ValueError("Simulator requires a valid SQL SELECT statement.")
+    if not isinstance(parsed, (exp.Select, exp.Delete, exp.Update, exp.Insert)):
+        raise ValueError("Simulator supports SQL SELECT, INSERT, UPDATE, and DELETE statements.")
 
-    # Target table resolution
-    from_clause = parsed.find(exp.From)
-    table_name = "emp"
-    if from_clause:
-        t_node = from_clause.find(exp.Table)
-        if t_node:
-            table_name = t_node.name
+    table_name, base_rows = _resolve_table_and_rows(parsed)
 
-    valid_cols = {k.lower() for k in CANONICAL_EMP_DATASET[0].keys()}
-    if table_name.lower() != "emp":
-        raise ValueError(
-            f"Unknown table '{table_name}'. The Query Simulator uses the built-in 'emp' benchmark table "
-            f"(columns: {', '.join(CANONICAL_EMP_DATASET[0].keys())})."
-        )
-
-    select_aliases = {
-        e.alias.lower()
-        for e in parsed.expressions
-        if isinstance(e, exp.Alias) and e.alias
-    }
-    for col_node in parsed.find_all(exp.Column):
-        col_name = col_node.name.lower()
-        if col_name and col_name not in valid_cols and col_name not in select_aliases:
-            raise ValueError(
-                f"Unknown column '{col_node.name}' in table 'emp'. "
-                f"Available columns: {', '.join(CANONICAL_EMP_DATASET[0].keys())}."
-            )
+    if isinstance(parsed, exp.Delete):
+        return _simulate_delete(parsed, sql_text, table_name, base_rows)
+    if isinstance(parsed, exp.Update):
+        return _simulate_update(parsed, sql_text, table_name, base_rows)
+    if isinstance(parsed, exp.Insert):
+        return _simulate_insert(parsed, sql_text, table_name, base_rows)
 
     steps: List[Dict[str, Any]] = []
 
     # =========================================================================
     # STEP 1: FROM Clause
     # =========================================================================
-    current_rows = [dict(r) for r in CANONICAL_EMP_DATASET]
+    current_rows = base_rows
     steps.append({
         "step_number": 1,
         "clause": "FROM",
         "title": f"FROM {table_name.upper()}",
         "visual_type": "stream",
-        "what_is_happening": f"The database locates the table '{table_name}' on disk and pulls all {len(current_rows)} employees into memory buffer.",
+        "what_is_happening": f"The database locates the table '{table_name}' on disk and pulls all {len(current_rows)} rows into memory buffer.",
         "under_the_hood": "Even though you write 'SELECT' first in SQL syntax, the database engine MUST start with 'FROM' to know where the data comes from.",
         "written_vs_physical": "Written in SQL query at position #2 ──► Executes FIRST under the hood",
         "explanation": f"The query processor identifies the data source '{table_name}'. It scans all {len(current_rows)} tuples from storage into the working execution memory buffer.",
@@ -224,15 +606,15 @@ def simulate_query_pipeline(sql_text: str) -> Dict[str, Any]:
             eval_record = dict(r)
             eval_record["_eval_status"] = "KEEP [✔]" if passes else "DROP [✖]"
             eval_record["_passed"] = passes
-            sal = r.get("salary", 0)
-            eval_record["_calc_str"] = f"salary (${sal:,}) vs condition"
+            eval_record["_calc_str"] = condition_sql
             evaluated_rows.append(eval_record)
             if passes:
                 kept_rows.append(r)
 
         current_rows = kept_rows
         discarded_count = len(evaluated_rows) - len(kept_rows)
-        display_cols = ["emp_id", "emp_name", "dept", "salary", "_eval_status"]
+        base_cols = list(evaluated_rows[0].keys()) if evaluated_rows else []
+        display_cols = [c for c in base_cols if not c.startswith("_")][:5] + ["_eval_status"]
 
         steps.append({
             "step_number": len(steps) + 1,
@@ -274,24 +656,19 @@ def simulate_query_pipeline(sql_text: str) -> Dict[str, Any]:
         group_display_rows = []
         for g_key, g_members in groups.items():
             key_str = ", ".join(f"{c}={v}" for c, v in zip(group_col_names, g_key))
-            emp_names = ", ".join(m["emp_name"] for m in g_members)
+            member_labels = ", ".join(
+                str(m.get("emp_name") or m.get("name") or next(iter(m.values()), ""))
+                for m in g_members
+            )
             visual_buckets.append({
                 "group_name": key_str,
                 "count": len(g_members),
-                "members": [
-                    {
-                        "emp_id": m.get("emp_id"),
-                        "emp_name": m.get("emp_name"),
-                        "salary": m.get("salary"),
-                        "job": m.get("job"),
-                    }
-                    for m in g_members
-                ]
+                "members": [dict(m) for m in g_members]
             })
             group_display_rows.append({
                 "group_partition": key_str,
                 "tuple_count": len(g_members),
-                "member_tuples": emp_names,
+                "member_tuples": member_labels,
             })
 
         steps.append({
@@ -347,11 +724,17 @@ def simulate_query_pipeline(sql_text: str) -> Dict[str, Any]:
                 if isinstance(cond_node.left, exp.Count):
                     left_val = count_val
                 elif isinstance(cond_node.left, exp.Avg):
-                    left_val = avg_val
+                    vals = _group_agg_values(g_members, cond_node.left)
+                    left_val = sum(vals) / len(vals) if vals else 0
                 elif isinstance(cond_node.left, exp.Max):
-                    left_val = max_val
+                    vals = _group_agg_values(g_members, cond_node.left)
+                    left_val = max(vals) if vals else 0
                 elif isinstance(cond_node.left, exp.Min):
-                    left_val = min_val
+                    vals = _group_agg_values(g_members, cond_node.left)
+                    left_val = min(vals) if vals else 0
+                elif isinstance(cond_node.left, exp.Sum):
+                    vals = _group_agg_values(g_members, cond_node.left)
+                    left_val = sum(vals)
                 elif isinstance(cond_node.left, exp.Column):
                     left_val = agg_row.get(cond_node.left.name.lower())
 
@@ -442,17 +825,17 @@ def simulate_query_pipeline(sql_text: str) -> Dict[str, Any]:
                 if isinstance(col_expr, exp.Count):
                     out_row[col_alias] = len(g_members)
                 elif isinstance(col_expr, exp.Avg):
-                    sals = [m["salary"] for m in g_members if "salary" in m]
-                    out_row[col_alias] = round(sum(sals) / len(sals), 2) if sals else 0
+                    vals = _group_agg_values(g_members, col_expr)
+                    out_row[col_alias] = round(sum(vals) / len(vals), 2) if vals else 0
                 elif isinstance(col_expr, exp.Sum):
-                    sals = [m["salary"] for m in g_members if "salary" in m]
-                    out_row[col_alias] = sum(sals)
+                    vals = _group_agg_values(g_members, col_expr)
+                    out_row[col_alias] = sum(vals)
                 elif isinstance(col_expr, exp.Max):
-                    sals = [m["salary"] for m in g_members if "salary" in m]
-                    out_row[col_alias] = max(sals) if sals else 0
+                    vals = _group_agg_values(g_members, col_expr)
+                    out_row[col_alias] = max(vals) if vals else 0
                 elif isinstance(col_expr, exp.Min):
-                    sals = [m["salary"] for m in g_members if "salary" in m]
-                    out_row[col_alias] = min(sals) if sals else 0
+                    vals = _group_agg_values(g_members, col_expr)
+                    out_row[col_alias] = min(vals) if vals else 0
                 elif isinstance(col_expr, exp.Column):
                     c_name = col_expr.name.lower()
                     out_row[col_alias] = g_members[0].get(c_name, "")

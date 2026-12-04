@@ -47,21 +47,47 @@ def test_order_by_and_limit():
 
 
 def test_invalid_query_raises_syntax_error():
-    """Non-SELECT or malformed queries should raise ValueError."""
+    """Unsupported or malformed queries should raise ValueError."""
     with pytest.raises(ValueError) as exc:
-        simulate_query_pipeline("INSERT INTO emp VALUES (1, 'Test');")
+        simulate_query_pipeline("DROP TABLE emp;")
     assert "SELECT" in str(exc.value)
 
     with pytest.raises(ValueError):
         simulate_query_pipeline("SELECT FROM broken WHERE;")
 
 
-def test_unknown_table_and_column_raise_helpful_errors():
-    """Querying non-existent tables or columns should raise clear ValueErrors."""
-    with pytest.raises(ValueError) as exc_tbl:
-        simulate_query_pipeline("SELECT * FROM users;")
-    assert "Unknown table 'users'" in str(exc_tbl.value)
+def test_delete_update_insert_simulate_successfully():
+    """DELETE, UPDATE, and INSERT statements should simulate cleanly."""
+    del_res = simulate_query_pipeline("DELETE FROM users WHERE id = 1;")
+    assert del_res["steps"][0]["clause"] == "FROM"
+    assert del_res["steps"][1]["clause"] == "WHERE"
+    assert del_res["steps"][2]["clause"] == "DELETE"
+    assert del_res["final_row_count"] == 7
 
+    upd_res = simulate_query_pipeline("UPDATE emp SET salary = 99000 WHERE emp_id = 101;")
+    assert upd_res["steps"][-1]["clause"] == "UPDATE"
+    updated_row = next(r for r in upd_res["steps"][-1]["rows"] if r["emp_id"] == 101)
+    assert updated_row["salary"] == 99000
+
+    ins_res = simulate_query_pipeline("INSERT INTO emp (emp_id, emp_name, dept, salary) VALUES (109, 'Nithin', 'ENGINEERING', 85000);")
+    assert ins_res["steps"][-1]["clause"] == "INSERT"
+    assert ins_res["final_row_count"] == 9
+
+
+def test_custom_table_synthesizes_ephemeral_dataset():
+    """Queries targeting custom tables should ephemerally synthesize a matching dataset."""
+    sql = "SELECT id, name, email FROM users WHERE name LIKE 'A%' ORDER BY created_at DESC LIMIT 10;"
+    res = simulate_query_pipeline(sql)
+    assert res["steps"][0]["clause"] == "FROM"
+    assert res["steps"][0]["input_count"] == 8
+    assert res["final_row_count"] > 0
+    final_rows = res["steps"][-1]["rows"]
+    assert all(r["name"].lower().startswith("a") for r in final_rows)
+    assert all("@example.com" in r["email"] for r in final_rows)
+
+
+def test_unknown_emp_column_raises_helpful_error():
+    """Querying non-existent columns on canonical 'emp' should raise a clear ValueError."""
     with pytest.raises(ValueError) as exc_col:
         simulate_query_pipeline("SELECT id, name FROM emp;")
     assert "Unknown column" in str(exc_col.value)
