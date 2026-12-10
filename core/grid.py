@@ -199,19 +199,21 @@ class GridCanvas:
         # Place source cardinality label near port_from
         sx, sy = out_from
         if 0 <= sy < self.height and 0 <= sx < self.width and source_label:
-            # Place label slightly offset if on path
-            self._place_label(sx, sy, source_label)
+            align_right_src = (port_from[0] == box_from.x)
+            self._place_label(sx, sy, source_label, align_right=align_right_src)
 
         # Place target cardinality / crow's foot near port_to
         tx, ty = out_to
         if 0 <= ty < self.height and 0 <= tx < self.width:
             arrow = "<" if is_crow_foot else ""
             label = f"{arrow}{target_label}" if arrow else target_label
-            self._place_label(tx, ty, label)
+            align_right_tgt = (port_to[0] == box_to.x)
+            self._place_label(tx, ty, label, align_right=align_right_tgt)
 
-    def _place_label(self, x: int, y: int, text: str) -> None:
+    def _place_label(self, x: int, y: int, text: str, align_right: bool = False) -> None:
         """Places a short label string adjacent to a coordinate without overwriting box borders."""
-        start_x = max(0, min(self.width - len(text), x))
+        raw_start = (x - len(text) + 1) if align_right else x
+        start_x = max(0, min(self.width - len(text), raw_start))
         for i, ch in enumerate(text):
             col = start_x + i
             if self.mask[y][col] not in (self.BOX_INTERIOR, self.BOX_BORDER):

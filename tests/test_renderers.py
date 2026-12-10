@@ -84,3 +84,10 @@ def test_chen_render_all_samples():
         assert "\\/" in chen
         assert "┌" in chen
         assert "┘" in chen
+
+
+def test_uml_school_multiplicity_not_truncated():
+    """UML diagram for school.sql should render full 0..* multiplicity labels cleanly."""
+    sql = Path("samples/school.sql").read_text(encoding="utf-8")
+    uml = render_uml_diagram(parse_sql(sql))
+    assert "0..*" in uml

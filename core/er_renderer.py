@@ -75,7 +75,11 @@ def calculate_er_layout(
         if r.target_table in degree:
             degree[r.target_table] += 1
 
-    sorted_tables = sorted(tables, key=lambda t: degree.get(t.name, 0), reverse=True)
+    sorted_tables = sorted(
+        tables,
+        key=lambda t: degree.get(t.name, 0) + (2 if t.is_junction else 0),
+        reverse=True,
+    )
     n = len(sorted_tables)
     positions: Dict[str, Tuple[int, int]] = {}
 
