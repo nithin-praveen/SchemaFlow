@@ -27,6 +27,7 @@
   const runBtnEl = document.getElementById("btn-run-query");
   const statusBadgeEl = document.getElementById("query-status-badge");
   const datasetPanelEl = document.getElementById("query-dataset-panel");
+  const datasetPanelTitleEl = document.getElementById("dataset-panel-title");
   const datasetPreEl = document.getElementById("query-dataset-pre");
   const toggleDatasetBtnEl = document.getElementById("btn-toggle-dataset");
   const closeDatasetBtnEl = document.getElementById("btn-close-dataset");
@@ -53,6 +54,7 @@
   const playBtnEl = document.getElementById("btn-step-play");
   const viewGraphicBtnEl = document.getElementById("btn-view-graphic");
   const viewAsciiBtnEl = document.getElementById("btn-view-ascii");
+  const viewDatasetBtnEl = document.getElementById("btn-view-dataset");
 
   function setQueryStatus(text, isError = false) {
     if (statusBadgeEl) {
@@ -155,6 +157,12 @@
       }
 
       currentSimulation = data;
+      if (data.input_datasets_ascii && datasetPreEl) {
+        datasetPreEl.textContent = data.input_datasets_ascii;
+      }
+      if (data.input_table_names && datasetPanelTitleEl) {
+        datasetPanelTitleEl.textContent = `INPUT RELATION(S): ${data.input_table_names.map((n) => n.toUpperCase()).join(" & ")}`;
+      }
       setQueryStatus("READY");
       buildFlowTrack();
       goToStep(0);
@@ -230,6 +238,7 @@
       else if (step.clause === "DELETE") icon = "✕";
       else if (step.clause === "UPDATE") icon = "✎";
       else if (step.clause === "INSERT" || step.clause === "VALUES") icon = "+";
+      else if (step.clause === "JOIN") icon = "⋈";
 
       node.innerHTML = `
         <div class="flow-node-title">
@@ -417,11 +426,17 @@
         const card = document.createElement("div");
         card.className = "tuple-card";
 
-        const keys = Object.keys(r).filter((k) => !k.startsWith("_"));
+        const keys = Object.keys(r).filter((k) => !k.startsWith("_") && !k.includes("."));
         const titleKey = keys.find((k) => /name|title|user/i.test(k)) || keys[0];
-        const badgeKey = keys.find((k) => /job|role|status|type|id$/i.test(k) && k !== titleKey) || keys[1];
+        const badgeKey =
+          keys.find((k) => /job|role|status|type/i.test(k) && k !== titleKey) ||
+          keys.find((k) => /id$/i.test(k) && k !== titleKey) ||
+          keys[1];
         const subLeftKey = keys.find((k) => /dept|cat|email|city/i.test(k) && k !== titleKey && k !== badgeKey) || keys[2];
-        const subRightKey = keys.find((k) => typeof r[k] === "number" && k !== titleKey && k !== badgeKey && k !== subLeftKey) || keys[3];
+        const subRightKey =
+          keys.find((k) => typeof r[k] === "number" && /sal|price|amount|cost|total/i.test(k) && k !== titleKey && k !== badgeKey) ||
+          keys.find((k) => typeof r[k] === "number" && k !== titleKey && k !== badgeKey && k !== subLeftKey) ||
+          keys[3];
 
         const formatVal = (k, v) => {
           if (v === undefined || v === null) return "";
@@ -435,7 +450,7 @@
         if (step.visual_type === "filter") {
           const passed = r._passed !== false;
           card.classList.add(passed ? "passed" : "dropped");
-          const badgeText = passed ? "✔ SURVIVED" : "✖ DROPPED";
+          const badgeText = r._eval_status || (passed ? "✔ SURVIVED" : "✖ DROPPED");
           const badgeClass = passed ? "pass" : "fail";
           const calcText = r._calc_str || (subRightKey ? `${subRightKey} = ${formatVal(subRightKey, r[subRightKey])}` : "");
           evalHtml = `
@@ -447,7 +462,10 @@
         }
 
         const badgeVal = badgeKey ? formatVal(badgeKey, r[badgeKey]) : "";
-        const leftVal = subLeftKey ? formatVal(subLeftKey, r[subLeftKey]) : "";
+        let leftVal = subLeftKey ? formatVal(subLeftKey, r[subLeftKey]) : "";
+        if (step.clause === "JOIN" && r.location !== undefined && subLeftKey !== "location") {
+          leftVal = leftVal ? `${leftVal} · ${r.location}` : String(r.location);
+        }
         const rightVal = subRightKey ? formatVal(subRightKey, r[subRightKey]) : "";
 
         card.innerHTML = `
@@ -519,11 +537,15 @@
   function setViewMode(mode) {
     currentViewMode = mode;
     const isGraphic = mode === "graphic";
+    const isAscii = mode === "ascii";
+    const isDataset = mode === "dataset";
     if (viewGraphicBtnEl) viewGraphicBtnEl.classList.toggle("active", isGraphic);
-    if (viewAsciiBtnEl) viewAsciiBtnEl.classList.toggle("active", !isGraphic);
+    if (viewAsciiBtnEl) viewAsciiBtnEl.classList.toggle("active", isAscii);
+    if (viewDatasetBtnEl) viewDatasetBtnEl.classList.toggle("active", isDataset);
 
     if (visualCanvasEl) visualCanvasEl.classList.toggle("hidden", !isGraphic);
-    if (asciiCanvasWrapperEl) asciiCanvasWrapperEl.classList.toggle("hidden", isGraphic);
+    if (asciiCanvasWrapperEl) asciiCanvasWrapperEl.classList.toggle("hidden", !isAscii);
+    if (datasetPanelEl) datasetPanelEl.classList.toggle("hidden", !isDataset);
   }
 
   function toggleAutoPlay() {
@@ -612,15 +634,21 @@
       });
     }
 
-    if (toggleDatasetBtnEl && datasetPanelEl) {
-      toggleDatasetBtnEl.addEventListener("click", () => {
-        datasetPanelEl.classList.toggle("hidden");
+    if (viewDatasetBtnEl) {
+      viewDatasetBtnEl.addEventListener("click", () => {
+        setViewMode("dataset");
       });
     }
 
-    if (closeDatasetBtnEl && datasetPanelEl) {
+    if (toggleDatasetBtnEl) {
+      toggleDatasetBtnEl.addEventListener("click", () => {
+        setViewMode(currentViewMode === "dataset" ? "graphic" : "dataset");
+      });
+    }
+
+    if (closeDatasetBtnEl) {
       closeDatasetBtnEl.addEventListener("click", () => {
-        datasetPanelEl.classList.add("hidden");
+        setViewMode("graphic");
       });
     }
 

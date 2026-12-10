@@ -30,6 +30,14 @@ CANONICAL_EMP_DATASET: List[Dict[str, Any]] = [
     {"emp_id": 108, "emp_name": "Devendra Jha", "dept": "HR", "job": "RECRUITER", "salary": 38000, "hire_date": "2023-08-25"},
 ]
 
+# Canonical department table (for JOIN demonstrations; HR is intentionally omitted, FINANCE has 0 emps)
+CANONICAL_DEPT_DATASET: List[Dict[str, Any]] = [
+    {"dept_id": 1, "dept": "ENGINEERING", "location": "Bengaluru", "budget": 500000},
+    {"dept_id": 2, "dept": "MARKETING", "location": "Mumbai", "budget": 300000},
+    {"dept_id": 3, "dept": "SALES", "location": "Delhi", "budget": 350000},
+    {"dept_id": 4, "dept": "FINANCE", "location": "Pune", "budget": 250000},
+]
+
 PRESET_QUERIES = [
     {
         "id": "preset_full",
@@ -54,6 +62,12 @@ PRESET_QUERIES = [
         "title": "Top-Earners Slice (ORDER BY + LIMIT)",
         "description": "Demonstrates sorting and cardinality slicing with LIMIT clause.",
         "sql": "SELECT emp_name, dept, salary FROM emp ORDER BY salary DESC LIMIT 3;"
+    },
+    {
+        "id": "preset_join_dept",
+        "title": "Table Join (emp INNER JOIN dept)",
+        "description": "Demonstrates combining rows from 'emp' and 'dept' on matching department names.",
+        "sql": "SELECT e.emp_name, e.dept, d.location, e.salary FROM emp e INNER JOIN dept d ON e.dept = d.dept WHERE e.salary >= 45000 ORDER BY e.salary DESC;"
     }
 ]
 
@@ -91,6 +105,12 @@ def eval_expr_on_row(node: exp.Expression, row: Dict[str, Any]) -> Any:
     """Evaluates an AST expression against a row dictionary."""
     if isinstance(node, exp.Column):
         col_name = node.name.lower()
+        tbl_name = node.table.lower() if node.table else ""
+        if tbl_name:
+            qual = f"{tbl_name}.{col_name}"
+            for k, v in row.items():
+                if k.lower() == qual:
+                    return v
         for k, v in row.items():
             if k.lower() == col_name:
                 return v
@@ -267,29 +287,214 @@ def synthesize_ephemeral_dataset(parsed: exp.Expression) -> List[Dict[str, Any]]
 
 
 def _resolve_table_and_rows(parsed: exp.Expression) -> Tuple[str, List[Dict[str, Any]]]:
-    """Resolves target table name and returns canonical 'emp' rows or ephemeral rows."""
-    t_node = parsed.find(exp.Table)
+    """Resolves target table name and returns canonical 'emp'/'dept' rows or ephemeral rows."""
+    from_clause = parsed.find(exp.From)
+    t_node = from_clause.find(exp.Table) if from_clause else parsed.find(exp.Table)
     table_name = t_node.name if t_node and t_node.name else "emp"
+    has_joins = bool(list(parsed.find_all(exp.Join)))
 
     if table_name.lower() == "emp":
-        valid_cols = {k.lower() for k in CANONICAL_EMP_DATASET[0].keys()}
-        select_aliases: set = set()
-        if isinstance(parsed, exp.Select):
-            select_aliases = {
-                e.alias.lower()
-                for e in parsed.expressions
-                if isinstance(e, exp.Alias) and e.alias
-            }
-        for col_node in parsed.find_all(exp.Column):
-            col_name = col_node.name.lower()
-            if col_name and col_name not in valid_cols and col_name not in select_aliases:
-                raise ValueError(
-                    f"Unknown column '{col_node.name}' in table 'emp'. "
-                    f"Available columns: {', '.join(CANONICAL_EMP_DATASET[0].keys())}."
-                )
+        if not has_joins:
+            valid_cols = {k.lower() for k in CANONICAL_EMP_DATASET[0].keys()}
+            select_aliases: set = set()
+            if isinstance(parsed, exp.Select):
+                select_aliases = {
+                    e.alias.lower()
+                    for e in parsed.expressions
+                    if isinstance(e, exp.Alias) and e.alias
+                }
+            for col_node in parsed.find_all(exp.Column):
+                col_name = col_node.name.lower()
+                if col_name and col_name not in valid_cols and col_name not in select_aliases:
+                    raise ValueError(
+                        f"Unknown column '{col_node.name}' in table 'emp'. "
+                        f"Available columns: {', '.join(CANONICAL_EMP_DATASET[0].keys())}."
+                    )
         return table_name, [dict(r) for r in CANONICAL_EMP_DATASET]
 
+    if table_name.lower() == "dept":
+        return table_name, [dict(r) for r in CANONICAL_DEPT_DATASET]
+
     return table_name, synthesize_ephemeral_dataset(parsed)
+
+
+def _table_rows_for_join(
+    table_name: str,
+    alias: str,
+    join_node: exp.Join,
+    parsed: exp.Select,
+) -> List[Dict[str, Any]]:
+    """Returns canonical 'dept'/'emp' rows or synthesizes ephemeral rows for a joined table."""
+    low = table_name.lower()
+    if low == "dept":
+        return [dict(r) for r in CANONICAL_DEPT_DATASET]
+    if low == "emp":
+        return [dict(r) for r in CANONICAL_EMP_DATASET]
+
+    # Synthesize ephemeral right-side table rows using columns qualified with table_name or alias
+    qual_names = {low}
+    if alias:
+        qual_names.add(alias.lower())
+
+    cols: List[str] = []
+    seen: set = set()
+    for col_node in parsed.find_all(exp.Column):
+        c_tbl = col_node.table.lower() if col_node.table else ""
+        c_name = col_node.name
+        if c_tbl in qual_names and c_name.lower() not in seen:
+            seen.add(c_name.lower())
+            cols.append(c_name)
+
+    if not cols:
+        cols = ["id", "label", "status"]
+
+    # Deterministic 6-row right table where first 4 IDs overlap with left table (101..104) and 2 differ (199, 200)
+    rows: List[Dict[str, Any]] = []
+    sample_labels = ["Alpha", "Beta", "Gamma", "Delta", "Epsilon", "Zeta"]
+    for i in range(6):
+        r: Dict[str, Any] = {}
+        key_val = 101 + i if i < 4 else 195 + i
+        for col in cols:
+            clow = col.lower()
+            if clow == "id" or clow.endswith("_id"):
+                r[col] = key_val
+            elif any(k in clow for k in ("price", "amount", "total", "budget", "sal")):
+                r[col] = (i + 1) * 150
+            elif "date" in clow or clow.endswith("_at"):
+                r[col] = f"2024-0{i + 1}-15"
+            else:
+                r[col] = f"{table_name}_{sample_labels[i]}"
+        rows.append(r)
+    return rows
+
+
+def _merge_join_rows(
+    left_row: Dict[str, Any],
+    right_row: Dict[str, Any],
+    left_alias: str,
+    right_alias: str,
+) -> Dict[str, Any]:
+    """Merges left and right rows, preserving both plain and table-qualified keys."""
+    merged: Dict[str, Any] = {}
+    for k, v in left_row.items():
+        if not k.startswith("_"):
+            merged[k] = v
+            if left_alias:
+                merged[f"{left_alias}.{k}"] = v
+    for k, v in right_row.items():
+        if not k.startswith("_"):
+            if k not in merged:
+                merged[k] = v
+            if right_alias:
+                merged[f"{right_alias}.{k}"] = v
+    return merged
+
+
+def _format_input_datasets_ascii(tables: List[Tuple[str, List[Dict[str, Any]]]]) -> str:
+    """Formats one or more input tables into a readable ASCII block for the Dataset tab."""
+    sections = []
+    for t_name, t_rows in tables:
+        sections.append(f"TABLE: {t_name.upper()} ({len(t_rows)} ROWS)\n{render_ascii_table(t_rows)}")
+    return "\n\n".join(sections)
+
+
+def _execute_joins(
+    parsed: exp.Select,
+    current_rows: List[Dict[str, Any]],
+    left_table: str,
+    left_alias: str,
+    steps: List[Dict[str, Any]],
+    used_tables: Optional[List[Tuple[str, List[Dict[str, Any]]]]] = None,
+) -> List[Dict[str, Any]]:
+    """Executes INNER / LEFT / RIGHT JOIN clauses and appends visual JOIN steps."""
+    from_clause = parsed.find(exp.From)
+    t_node = from_clause.find(exp.Table) if from_clause else None
+    cur_left_alias = left_alias or (t_node.alias_or_name if t_node else left_table)
+
+    for join_node in parsed.find_all(exp.Join):
+        r_table_node = join_node.this
+        r_table_name = r_table_node.name if isinstance(r_table_node, exp.Table) else str(r_table_node)
+        r_alias = r_table_node.alias_or_name if isinstance(r_table_node, exp.Table) else r_table_name
+        right_rows = _table_rows_for_join(r_table_name, r_alias, join_node, parsed)
+        if used_tables is not None:
+            used_tables.append((r_table_name, right_rows))
+
+        side = (join_node.side or "").upper()
+        kind = (join_node.kind or "").upper()
+        join_type = f"{side} JOIN".strip() if side else (f"{kind} JOIN".strip() if kind else "INNER JOIN")
+        on_expr = join_node.args.get("on")
+        on_sql = on_expr.sql() if on_expr else "TRUE"
+
+        joined_rows: List[Dict[str, Any]] = []
+        visual_eval_rows: List[Dict[str, Any]] = []
+        matched_right_indices: set = set()
+
+        for l_row in current_rows:
+            l_matched = False
+            for r_idx, r_row in enumerate(right_rows):
+                candidate = _merge_join_rows(l_row, r_row, cur_left_alias, r_alias)
+                is_match = bool(eval_expr_on_row(on_expr, candidate)) if on_expr else True
+                if is_match:
+                    l_matched = True
+                    matched_right_indices.add(r_idx)
+                    joined_rows.append(candidate)
+                    vis_rec = dict(candidate)
+                    vis_rec["_passed"] = True
+                    vis_rec["_eval_status"] = "MATCH [✔]"
+                    vis_rec["_calc_str"] = f"ON {on_sql}"
+                    visual_eval_rows.append(vis_rec)
+
+            if not l_matched:
+                if side == "LEFT" or side == "FULL":
+                    null_right = {k: "NULL" for k in (right_rows[0].keys() if right_rows else [])}
+                    padded = _merge_join_rows(l_row, null_right, cur_left_alias, r_alias)
+                    joined_rows.append(padded)
+                    vis_rec = dict(padded)
+                    vis_rec["_passed"] = True
+                    vis_rec["_eval_status"] = "LEFT NULL [✔]"
+                    vis_rec["_calc_str"] = "No match -> NULL padded"
+                    visual_eval_rows.append(vis_rec)
+                else:
+                    vis_rec = dict(l_row)
+                    vis_rec["_passed"] = False
+                    vis_rec["_eval_status"] = "UNMATCHED [✖]"
+                    vis_rec["_calc_str"] = f"No match in {r_table_name}"
+                    visual_eval_rows.append(vis_rec)
+
+        if side in ("RIGHT", "FULL"):
+            null_left = {k: "NULL" for k in (current_rows[0].keys() if current_rows else []) if "." not in k}
+            for r_idx, r_row in enumerate(right_rows):
+                if r_idx not in matched_right_indices:
+                    padded = _merge_join_rows(null_left, r_row, cur_left_alias, r_alias)
+                    joined_rows.append(padded)
+                    vis_rec = dict(padded)
+                    vis_rec["_passed"] = True
+                    vis_rec["_eval_status"] = "RIGHT NULL [✔]"
+                    vis_rec["_calc_str"] = "No match -> NULL padded"
+                    visual_eval_rows.append(vis_rec)
+
+        all_cols = [c for c in (visual_eval_rows[0].keys() if visual_eval_rows else []) if not c.startswith("_") and "." not in c]
+        disp_cols = all_cols[:5] + ["_eval_status"]
+
+        steps.append({
+            "step_number": len(steps) + 1,
+            "clause": "JOIN",
+            "title": f"{join_type} {r_table_name.upper()} ON {on_sql}",
+            "visual_type": "filter",
+            "what_is_happening": f"Combines '{left_table}' with '{r_table_name}' where ({on_sql}). Produced {len(joined_rows)} joined row(s).",
+            "under_the_hood": f"{join_type} pairs matching tuples across both tables right after FROM, before WHERE filters individual rows.",
+            "written_vs_physical": "Part of FROM/JOIN ──► Executes BEFORE WHERE",
+            "explanation": f"Executed {join_type} with '{r_table_name}' on ({on_sql}), yielding {len(joined_rows)} tuple(s).",
+            "rule": "DBMS Physical Execution Rule: JOIN combines relations in the FROM phase prior to WHERE, GROUP BY, and SELECT.",
+            "input_count": len(current_rows),
+            "output_count": len(joined_rows),
+            "columns": disp_cols,
+            "rows": visual_eval_rows,
+            "ascii_table": render_ascii_table(visual_eval_rows, disp_cols),
+        })
+        current_rows = joined_rows
+
+    return current_rows
 
 
 def _simulate_delete(parsed: exp.Delete, sql_text: str, table_name: str, base_rows: List[Dict[str, Any]]) -> Dict[str, Any]:
@@ -591,6 +796,16 @@ def simulate_query_pipeline(sql_text: str) -> Dict[str, Any]:
         "rows": [dict(r) for r in current_rows],
         "ascii_table": render_ascii_table(current_rows),
     })
+
+    # =========================================================================
+    # STEP 1.5: JOIN Clause(s)
+    # =========================================================================
+    used_tables: List[Tuple[str, List[Dict[str, Any]]]] = [(table_name, [dict(r) for r in base_rows])]
+    if list(parsed.find_all(exp.Join)):
+        from_node = parsed.find(exp.From)
+        t_from = from_node.find(exp.Table) if from_node else None
+        left_alias = t_from.alias_or_name if t_from else table_name
+        current_rows = _execute_joins(parsed, current_rows, table_name, left_alias, steps, used_tables)
 
     # =========================================================================
     # STEP 2: WHERE Clause
@@ -946,4 +1161,6 @@ def simulate_query_pipeline(sql_text: str) -> Dict[str, Any]:
         "steps": steps,
         "final_row_count": len(current_rows),
         "final_ascii_table": render_ascii_table(current_rows, proj_cols) if current_rows else "(0 rows returned)",
+        "input_table_names": [t[0] for t in used_tables],
+        "input_datasets_ascii": _format_input_datasets_ascii(used_tables),
     }

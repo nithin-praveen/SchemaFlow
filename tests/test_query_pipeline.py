@@ -74,6 +74,23 @@ def test_delete_update_insert_simulate_successfully():
     assert ins_res["final_row_count"] == 9
 
 
+def test_join_clauses_inner_left_right():
+    """INNER, LEFT, and RIGHT JOINs between emp and dept should match and pad NULLs accurately."""
+    inner = simulate_query_pipeline("SELECT e.emp_name, d.location FROM emp e INNER JOIN dept d ON e.dept = d.dept;")
+    assert [s["clause"] for s in inner["steps"]] == ["FROM", "JOIN", "SELECT"]
+    assert inner["final_row_count"] == 7  # Devendra Jha (HR) is unmatched
+
+    left = simulate_query_pipeline("SELECT e.emp_name, d.location FROM emp e LEFT JOIN dept d ON e.dept = d.dept;")
+    assert left["final_row_count"] == 8
+    hr_row = next(r for r in left["steps"][-1]["rows"] if r["e.emp_name"] == "Devendra Jha")
+    assert hr_row["d.location"] == "NULL"
+
+    right = simulate_query_pipeline("SELECT e.emp_name, d.dept FROM emp e RIGHT JOIN dept d ON e.dept = d.dept;")
+    assert right["final_row_count"] == 8  # 7 matched emp rows + 1 FINANCE row with NULL emp_name
+    fin_row = next(r for r in right["steps"][-1]["rows"] if r["d.dept"] == "FINANCE")
+    assert fin_row["e.emp_name"] == "NULL"
+
+
 def test_custom_table_synthesizes_ephemeral_dataset():
     """Queries targeting custom tables should ephemerally synthesize a matching dataset."""
     sql = "SELECT id, name, email FROM users WHERE name LIKE 'A%' ORDER BY created_at DESC LIMIT 10;"

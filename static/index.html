@@ -18,9 +18,6 @@
       <span class="terminal-badge" aria-hidden="true">[ONLINE // OFFLINE READY]</span>
       <h1 class="logo-text">SCHEMA<span>FLOW</span></h1>
     </div>
-    <div class="header-right">
-      <span class="system-status" id="system-status" role="status">READY</span>
-    </div>
   </header>
 
   <nav class="tabs-nav" role="tablist" aria-label="Diagram and Query Modes">
@@ -207,6 +204,9 @@
                   <button type="button" class="view-toggle-btn" id="btn-view-ascii" title="Raw Monospace Table View">
                     ▦ ASCII Table
                   </button>
+                  <button type="button" class="view-toggle-btn" id="btn-view-dataset" title="View Full Benchmark Table">
+                    ▤ Dataset
+                  </button>
                 </div>
               </div>
 
@@ -217,16 +217,7 @@
               </div>
             </div>
 
-            <!-- Toggleable Dataset Panel -->
-            <div id="query-dataset-panel" class="query-dataset-panel hidden">
-              <div class="panel-header">
-                <span class="panel-label">CANONICAL BENCHMARK RELATION: 'EMP' (8 TUPLES)</span>
-                <button id="btn-close-dataset" class="action-btn btn-xs" type="button">✖ CLOSE</button>
-              </div>
-              <pre id="query-dataset-pre" class="terminal-canvas dataset-canvas"></pre>
-            </div>
-
-            <!-- Scrollable Body with Visual Buckets and Cards -->
+            <!-- Scrollable Body with Visual Buckets, ASCII Table, or Dedicated Dataset Section -->
             <div class="stage-body-scroll">
               <div id="query-visual-canvas" class="query-visual-canvas" aria-label="Visual Interactive Pipeline Stage">
               </div>
@@ -235,6 +226,15 @@
               <div id="query-ascii-canvas-wrapper" class="stage-canvas-wrapper hidden">
                 <pre id="query-step-table" class="terminal-canvas stage-canvas"
                   aria-label="Monospace ASCII Table for Current Step"></pre>
+              </div>
+
+              <!-- Dedicated Dataset Section -->
+              <div id="query-dataset-panel" class="stage-canvas-wrapper hidden">
+                <div class="panel-header" style="margin-bottom: 10px;">
+                  <span class="panel-label" id="dataset-panel-title">CANONICAL BENCHMARK RELATION: 'EMP' (8 TUPLES)</span>
+                  <button id="btn-close-dataset" class="action-btn btn-xs" type="button">✖ BACK TO FLOW</button>
+                </div>
+                <pre id="query-dataset-pre" class="terminal-canvas dataset-canvas"></pre>
               </div>
             </div>
 
