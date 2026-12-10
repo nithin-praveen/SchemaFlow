@@ -574,6 +574,11 @@ def _simulate_delete(parsed: exp.Delete, sql_text: str, table_name: str, base_ro
         "steps": steps,
         "final_row_count": len(surviving_rows),
         "final_ascii_table": render_ascii_table(surviving_rows, cols) if surviving_rows else "(0 rows remaining)",
+        "input_table_names": [f"{table_name} (BEFORE)", f"{table_name} (AFTER DELETE)"],
+        "input_datasets_ascii": _format_input_datasets_ascii([
+            (f"{table_name} — BEFORE", base_rows),
+            (f"{table_name} — AFTER DELETE", surviving_rows),
+        ]),
     }
 
 
@@ -666,6 +671,11 @@ def _simulate_update(parsed: exp.Update, sql_text: str, table_name: str, base_ro
         "steps": steps,
         "final_row_count": len(updated_rows),
         "final_ascii_table": render_ascii_table(updated_rows, cols),
+        "input_table_names": [f"{table_name} (BEFORE)", f"{table_name} (AFTER UPDATE)"],
+        "input_datasets_ascii": _format_input_datasets_ascii([
+            (f"{table_name} — BEFORE", base_rows),
+            (f"{table_name} — AFTER UPDATE", updated_rows),
+        ]),
     }
 
 
@@ -752,6 +762,11 @@ def _simulate_insert(parsed: exp.Insert, sql_text: str, table_name: str, base_ro
         "steps": steps,
         "final_row_count": len(combined_rows),
         "final_ascii_table": render_ascii_table(combined_rows, cols),
+        "input_table_names": [f"{table_name} (BEFORE)", f"{table_name} (AFTER INSERT)"],
+        "input_datasets_ascii": _format_input_datasets_ascii([
+            (f"{table_name} — BEFORE", base_rows),
+            (f"{table_name} — AFTER INSERT", combined_rows),
+        ]),
     }
 
 

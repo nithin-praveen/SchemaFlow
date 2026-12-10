@@ -72,6 +72,10 @@ def test_delete_update_insert_simulate_successfully():
     ins_res = simulate_query_pipeline("INSERT INTO emp (emp_id, emp_name, dept, salary) VALUES (109, 'Nithin', 'ENGINEERING', 85000);")
     assert ins_res["steps"][-1]["clause"] == "INSERT"
     assert ins_res["final_row_count"] == 9
+    assert "BEFORE" in ins_res["input_datasets_ascii"]
+    assert "AFTER INSERT" in ins_res["input_datasets_ascii"]
+    assert "AFTER DELETE" in del_res["input_datasets_ascii"]
+    assert "AFTER UPDATE" in upd_res["input_datasets_ascii"]
 
 
 def test_join_clauses_inner_left_right():
